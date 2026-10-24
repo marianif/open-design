@@ -275,6 +275,7 @@ export const zhTW: Dict = {
   "common.all": "全部",
   "common.none": "無",
   "common.default": "預設",
+  "common.variant": "變體",
   "common.installed": "已安裝",
   "common.notInstalled": "未安裝",
   "common.active": "使用中",

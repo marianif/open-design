@@ -275,6 +275,7 @@ export const zhCN: Dict = {
   "common.all": "全部",
   "common.none": "无",
   "common.default": "默认",
+  "common.variant": "变体",
   "common.installed": "已安装",
   "common.notInstalled": "未安装",
   "common.active": "使用中",

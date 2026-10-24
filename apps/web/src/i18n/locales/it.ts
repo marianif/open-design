@@ -267,6 +267,7 @@ export const it: Dict = {
   'common.all': 'Tutto',
   'common.none': 'Nessuno',
   'common.default': 'Predefinito',
+  'common.variant': 'Variante',
   'common.installed': 'installato',
   'common.notInstalled': 'non installato',
   'common.active': 'attivo',

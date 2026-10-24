@@ -267,6 +267,7 @@ export const ar: Dict = {
   'common.all': 'الكل',
   'common.none': 'لا شيء',
   'common.default': 'افتراضي',
+  'common.variant': 'المتغير',
   'common.installed': 'مثبت',
   'common.notInstalled': 'غير مثبت',
   'common.active': 'نشط',

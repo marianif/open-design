@@ -267,6 +267,7 @@ export const th: Dict = {
   'common.all': 'ทั้งหมด',
   'common.none': 'ไม่มี',
   'common.default': 'ค่าเริ่มต้น',
+  'common.variant': 'ตัวแปร',
   'common.installed': 'ติดตั้งแล้ว',
   'common.notInstalled': 'ยังไม่ได้ติดตั้ง',
   'common.active': 'เปิดใช้งาน',

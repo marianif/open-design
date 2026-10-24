@@ -267,6 +267,7 @@ export const fa: Dict = {
   'common.all': 'همه',
   'common.none': 'هیچ',
   'common.default': 'پیش‌فرض',
+  'common.variant': 'گونه',
   'common.installed': 'نصب شده',
   'common.notInstalled': 'نصب نشده',
   'common.active': 'فعال',

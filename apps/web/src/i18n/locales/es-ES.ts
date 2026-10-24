@@ -267,6 +267,7 @@ export const esES: Dict = {
   'common.all': 'Todos',
   'common.none': 'Ninguno',
   'common.default': 'Predeterminado',
+  'common.variant': 'Variante',
   'common.installed': 'instalado',
   'common.notInstalled': 'no instalado',
   'common.active': 'activo',

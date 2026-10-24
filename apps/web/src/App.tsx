@@ -433,6 +433,15 @@ export function mergeAgentModelChoice(
   ) {
     delete merged.serviceTier;
   }
+  // A variant is scoped to one model route. Clearing it explicitly must delete
+  // the saved value so a pick from the previous model cannot remain in config
+  // and be re-applied when the user switches back later.
+  if (
+    Object.prototype.hasOwnProperty.call(next, 'reasoning') &&
+    next.reasoning === undefined
+  ) {
+    delete merged.reasoning;
+  }
   return merged;
 }
 

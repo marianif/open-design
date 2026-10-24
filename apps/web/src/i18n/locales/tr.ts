@@ -267,6 +267,7 @@ export const tr: Dict = {
   'common.all': 'Hepsi',
   'common.none': 'Hiçbiri',
   'common.default': 'Varsayılan',
+  'common.variant': 'Varyant',
   'common.installed': 'kuruldu',
   'common.notInstalled': 'kurulmadı',
   'common.active': 'aktif',

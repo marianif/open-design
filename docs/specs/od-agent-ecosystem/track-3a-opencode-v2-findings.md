@@ -31,7 +31,7 @@ required *for OD* (it remains useful for other v1-era tools on the machine).
 | 5 | variant | `--variant` flag + `models --verbose` metadata | flag gone; **no variant metadata via CLI** | Patched (fold `#`); v1 metadata path retained |
 | 6 | permissions | `--dangerously-skip-permissions` (help probe) | renamed to **`--auto`** | Patched (probe + prefer `--auto`) |
 | 7 | workspace | `--dir <cwd>` unconditional | `--dir` gone; **cwd is the project** | Patched (skip `--dir` on v2) |
-| 8 | models | `models --verbose` | `--verbose` gone; plain list | Degrades to fallbackModels on a shim-less v2; 3b replaces discovery via the server API |
+| 8 | models | `models --verbose` | `--verbose` gone; plain list | Patched: `opencode.fetchModels` reads `api model.list` (which still carries `variants[]`) and falls back to `models --verbose` for v1 |
 | 9 | MCP config | installer emits legacy `mcp.<name>` | v2's own `mcp add` writes `mcp.servers.<name>`; **legacy `mcp.<name>` is still read on v2** (this machine's global config: `claude-mem`/`revenuecat` connected) | Keep legacy shape (v1+v2 compatible) |
 | 10 | account | — | every run: `provider.quota 402 Insufficient account funds` | Environment: top up `opencode-go` or select another provider before live OpenCode demos |
 

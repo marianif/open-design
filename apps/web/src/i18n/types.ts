@@ -155,6 +155,7 @@ export interface Dict {
   'common.all': string;
   'common.none': string;
   'common.default': string;
+  'common.variant': string;
   'common.installed': string;
   'common.notInstalled': string;
   'common.active': string;

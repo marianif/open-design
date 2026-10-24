@@ -11,6 +11,7 @@ import {
   agentModelIsSelectable,
   defaultAgentModelId,
   effectiveAgentModelChoice,
+  nextAgentModelVariant,
 } from './agentModelSelection';
 import {
   matchesModelSearch,
@@ -703,6 +704,11 @@ export function AvatarMenu({
                                 }
                                 onAgentModelChange(currentAgent.id, {
                                   model: model.id,
+                                  reasoning: nextAgentModelVariant(
+                                    model,
+                                    normalizedCurrentChoice.reasoning,
+                                    currentAgent.reasoningOptions,
+                                  ),
                                   serviceTier: undefined,
                                 });
                                 // Selection made — dismiss the popover right away.
@@ -757,7 +763,9 @@ export function AvatarMenu({
                   currentReasoningId ? (
                     <label className="avatar-select-row">
                       <span className="avatar-select-label">
-                        {t('avatar.reasoningLabel')}
+                        {currentAgent.id === 'opencode'
+                          ? t('common.variant')
+                          : t('avatar.reasoningLabel')}
                       </span>
                       <select
                         className="avatar-select"

@@ -85,6 +85,7 @@ import {
   agentModelIsSelectable,
   defaultAgentModelId,
   effectiveAgentModelChoice,
+  nextAgentModelVariant,
   normalizeAgentModelChoice,
 } from './agentModelSelection';
 import {
@@ -718,6 +719,24 @@ export function InlineModelSwitcher({
       : configuredModelId ?? defaultAgentModelId(currentAgent);
   const currentModelOption =
     currentAgentModels.find((m) => m.id === currentModelId) ?? null;
+  // OpenCode publishes variants per model route; every other adapter either
+  // has no variants or declares one list for the whole agent.
+  const activeReasoningOptions =
+    currentModelOption?.reasoningOptions ??
+    currentAgent?.reasoningOptions ??
+    [];
+  const currentReasoningId =
+    activeReasoningOptions.some(
+      (option) => option.id === effectiveCurrentChoice.reasoning,
+    )
+      ? effectiveCurrentChoice.reasoning!
+      : activeReasoningOptions.find((option) => option.default)?.id ??
+        activeReasoningOptions[0]?.id ??
+        null;
+  const activeVariantLabel =
+    config.mode === 'daemon' && currentReasoningId && currentReasoningId !== 'default'
+      ? activeReasoningOptions.find((option) => option.id === currentReasoningId)?.label ?? null
+      : null;
   // `agentId` and `agentModels` intentionally retain the last local-agent
   // choice while BYOK is active so switching back restores that choice. Do
   // not let campaign UI read that dormant AMR state: in BYOK mode the visible
@@ -766,7 +785,7 @@ export function InlineModelSwitcher({
    * or report a selection that did not happen.
    */
   const applyAgentModel = useCallback(
-    (modelId: string, extra?: { serviceTier?: string }) => {
+    (modelId: string, extra?: { serviceTier?: string; reasoning?: string }) => {
       const agentId = currentAgent?.id;
       if (!agentId) return false;
       if (!agentModelIsSelectable(currentAgent, modelId)) {
@@ -777,6 +796,58 @@ export function InlineModelSwitcher({
     },
     [currentAgent, onAgentModelChange],
   );
+
+  const applyAgentVariant = useCallback(
+    (reasoning: string) => {
+      const agentId = currentAgent?.id;
+      if (!agentId) return;
+      // `default` is OpenCode's "no explicit variant" id. Passing the key with
+      // an undefined value is what clears a previous pick in
+      // `mergeAgentModelChoice`; omitting it would leave the old variant saved.
+      onAgentModelChange?.(agentId, {
+        reasoning: reasoning === 'default' ? undefined : reasoning,
+      });
+    },
+    [currentAgent, onAgentModelChange],
+  );
+
+  const renderVariantPicker = (testId: string, closeOnSelect: boolean) => {
+    if (
+      activeReasoningOptions.length === 0 ||
+      !currentModelId ||
+      currentModelId === 'default'
+    ) {
+      return null;
+    }
+    return (
+      <div className="inline-switcher__row">
+        <span className="inline-switcher__label">{t('common.variant')}</span>
+        <div className="inline-switcher__select-wrap">
+          <select
+            className="inline-switcher__select inline-switcher__select--native"
+            value={currentReasoningId ?? ''}
+            data-testid={testId}
+            aria-label={t('common.variant')}
+            onChange={(event) => {
+              applyAgentVariant(event.target.value);
+              if (closeOnSelect) setOpen(false);
+            }}
+          >
+            {activeReasoningOptions.map((option) => (
+              <option key={option.id} value={option.id}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+          <Icon
+            name="chevron-down"
+            size={12}
+            className="inline-switcher__select-chevron"
+          />
+        </div>
+      </div>
+    );
+  };
 
   /**
    * Compact-list rows carry the same verdict the sink enforces, so a locked row
@@ -1124,6 +1195,9 @@ export function InlineModelSwitcher({
           agentSharedProviderPrefix,
         )
       : chipModel;
+  const chipModelWithVariant = activeVariantLabel
+    ? `${chipModelName} · ${activeVariantLabel}`
+    : chipModelName;
   // Brand mark for that same model. `default` is the agent's own pick rather
   // than a named model, so it keeps the agent logo instead of guessing a vendor.
   const chipModelIconSrc =
@@ -1196,8 +1270,8 @@ export function InlineModelSwitcher({
         // stays, so the icon-only treatment is still announced.
         aria-label={
           compact
-            ? `${chipAgentLabel} · ${chipModel}`
-            : `${chipMode} · ${chipPrimary} · ${chipModel}`
+            ? `${chipAgentLabel} · ${chipModelWithVariant}`
+            : `${chipMode} · ${chipPrimary} · ${chipModelWithVariant}`
         }
       >
         {compact ? (
@@ -1232,7 +1306,7 @@ export function InlineModelSwitcher({
               )}
             </span>
             <span className="inline-switcher__chip-model-name">
-              {chipModelName}
+              {chipModelWithVariant}
             </span>
           </>
         ) : (
@@ -1255,7 +1329,7 @@ export function InlineModelSwitcher({
               <span className="inline-switcher__chip-sep" aria-hidden="true">
                 ·
               </span>
-              <span className="inline-switcher__chip-model">{chipModelName}</span>
+              <span className="inline-switcher__chip-model">{chipModelWithVariant}</span>
             </span>
             <Icon
               name="chevron-down"
@@ -1492,7 +1566,14 @@ export function InlineModelSwitcher({
                             // a refused pick routes to the plans page (same as
                             // the settings picker's lock) instead of writing a
                             // choice the config would revert.
-                            if (!applyAgentModel(m.id)) {
+                            if (!applyAgentModel(m.id, {
+                              reasoning: nextAgentModelVariant(
+                                m,
+                                effectiveCurrentChoice.reasoning,
+                                currentAgent?.reasoningOptions,
+                              ),
+                              serviceTier: undefined,
+                            })) {
                               if (amrCanUpgrade || campaignNeedsUpgrade) {
                                 openAmrModelUpgrade();
                               }
@@ -1505,7 +1586,12 @@ export function InlineModelSwitcher({
                               execution_mode: 'local_cli',
                               model_id: modelIdForTracking(m.id),
                             });
-                            setOpen(false);
+                            // Keep the panel open when this model has variants
+                            // so the user can pick one in the same visit; a
+                            // variant-less model keeps today's close-on-pick.
+                            if ((m.reasoningOptions?.length ?? 0) === 0) {
+                              setOpen(false);
+                            }
                           }}
                         >
                           <span
@@ -1552,6 +1638,10 @@ export function InlineModelSwitcher({
                     ? t('homeHero.footer.noMatches')
                     : t('inlineSwitcher.openSettingsForModel')}
                 </span>
+              )}
+              {renderVariantPicker(
+                'inline-model-switcher-compact-variant',
+                true,
               )}
             </div>
           ) : (
@@ -1775,7 +1865,16 @@ export function InlineModelSwitcher({
                       // own property to DROP a stale tier from the previous
                       // model, so the key must survive the hand-off.
                       if (
-                        !applyAgentModel(nextValue, { serviceTier: undefined })
+                        !applyAgentModel(nextValue, {
+                          reasoning: nextAgentModelVariant(
+                            currentAgentModels.find(
+                              (model) => model.id === nextValue,
+                            ) ?? null,
+                            effectiveCurrentChoice.reasoning,
+                            currentAgent?.reasoningOptions,
+                          ),
+                          serviceTier: undefined,
+                        })
                       ) {
                         return;
                       }
@@ -1815,6 +1914,10 @@ export function InlineModelSwitcher({
                   />
                 </div>
               ) : null}
+              {renderVariantPicker(
+                'inline-model-switcher-agent-variant',
+                false,
+              )}
             </>
           )}
 

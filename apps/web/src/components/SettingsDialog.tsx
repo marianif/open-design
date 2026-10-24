@@ -68,7 +68,11 @@ import {
 import { ExportDiagnosticsRow } from './ExportDiagnosticsButton';
 import { Icon } from './Icon';
 import { LabsSection } from './LabsSection';
-import { defaultAgentModelId, effectiveAgentModelChoice } from './agentModelSelection';
+import {
+  defaultAgentModelId,
+  effectiveAgentModelChoice,
+  nextAgentModelVariant,
+} from './agentModelSelection';
 import {
   CUSTOM_MODEL_SENTINEL,
   orderModelOptionsByAvailability,
@@ -4064,6 +4068,12 @@ export function SettingsDialog({
         ) {
           delete merged.serviceTier;
         }
+        if (
+          Object.prototype.hasOwnProperty.call(next, 'reasoning') &&
+          next.reasoning === undefined
+        ) {
+          delete merged.reasoning;
+        }
         return {
           ...c,
           agentModels: {
@@ -4139,7 +4149,11 @@ export function SettingsDialog({
                         next.add(selected.id);
                         return next;
                       });
-                      setChoice({ model: '', serviceTier: undefined });
+                      setChoice({
+                        model: '',
+                        reasoning: undefined,
+                        serviceTier: undefined,
+                      });
                     } else {
                       setAgentCustomModelIds((prev) => {
                         if (!prev.has(selected.id)) return prev;
@@ -4152,6 +4166,14 @@ export function SettingsDialog({
                         nextModelOption?.serviceTierOptions ?? [];
                       setChoice({
                         model: nextValue,
+                        // A variant belongs to one model route. Keep the pick
+                        // only when the destination advertises it; otherwise
+                        // clear it instead of leaving stale config behind.
+                        reasoning: nextAgentModelVariant(
+                          nextModelOption,
+                          choice.reasoning,
+                          selected.reasoningOptions,
+                        ),
                         serviceTier: nextServiceTierOptions.some(
                           (tier) => tier.id === choice.serviceTier,
                         )
@@ -4215,7 +4237,9 @@ export function SettingsDialog({
         {hasReasoning ? (
           <label className="field">
             <span className="field-label">
-              {t('settings.reasoningPicker')}
+              {selected.id === 'opencode'
+                ? t('common.variant')
+                : t('settings.reasoningPicker')}
             </span>
             <div className="agent-model-select-wrap">
               <select

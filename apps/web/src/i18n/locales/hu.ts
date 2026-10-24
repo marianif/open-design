@@ -267,6 +267,7 @@ export const hu: Dict = {
   'common.all': 'Összes',
   'common.none': 'Nincs',
   'common.default': 'Alapértelmezett',
+  'common.variant': 'Változat',
   'common.installed': 'telepítve',
   'common.notInstalled': 'nincs telepítve',
   'common.active': 'aktív',

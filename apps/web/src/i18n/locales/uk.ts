@@ -267,6 +267,7 @@ export const uk: Dict = {
   'common.all': 'Все',
   'common.none': 'Жодного',
   'common.default': 'За замовчуванням',
+  'common.variant': 'Варіант',
   'common.installed': 'встановлено',
   'common.notInstalled': 'не встановлено',
   'common.active': 'активно',

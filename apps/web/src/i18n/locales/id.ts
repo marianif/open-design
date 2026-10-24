@@ -267,6 +267,7 @@ export const id: Dict = {
   'common.all': 'Semua',
   'common.none': 'Tidak ada',
   'common.default': 'Default',
+  'common.variant': 'Varian',
   'common.installed': 'terpasang',
   'common.notInstalled': 'belum terpasang',
   'common.active': 'aktif',

@@ -267,6 +267,7 @@ export const ko: Dict = {
   'common.all': '전체',
   'common.none': '없음',
   'common.default': '기본값',
+  'common.variant': '변형',
   'common.installed': '설치됨',
   'common.notInstalled': '설치되지 않음',
   'common.active': '활성',

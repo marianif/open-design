@@ -1,4 +1,4 @@
-import { DEFAULT_MODEL_OPTION } from './shared.js';
+import { DEFAULT_MODEL_OPTION, execAgentFile } from './shared.js';
 import {
   OPENCODE_PERMISSION_CAPABILITY,
   appendOpenCodePermissionBypass,
@@ -10,11 +10,34 @@ import type { RuntimeAgentDef, RuntimeModelOption } from '../types.js';
 
 const OPENCODE_VARIANT_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/u;
 const OPENCODE_MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*\/[A-Za-z0-9][A-Za-z0-9._/:@-]*$/u;
+const OPENCODE_MODELS_TIMEOUT_MS = 15_000;
+const OPENCODE_MODELS_MAX_BUFFER = 8 * 1024 * 1024;
+
+const OPENCODE_VARIANT_LABELS: Record<string, string> = {
+  none: 'None',
+  minimal: 'Minimal',
+  low: 'Low',
+  medium: 'Medium',
+  high: 'High',
+  xhigh: 'XHigh',
+  max: 'Max',
+};
+
+/** OpenCode's variant ids are user-facing names (`low`, `xhigh`, ...). */
+export function openCodeVariantLabel(id: string): string {
+  const known = OPENCODE_VARIANT_LABELS[id.toLowerCase()];
+  if (known) return known;
+  return id
+    .split(/[_-]/u)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(' ');
+}
 
 function reasoningOptions(ids: readonly string[]): RuntimeModelOption[] {
   return [
     { id: 'default', label: 'Default' },
-    ...ids.map((id) => ({ id, label: id })),
+    ...ids.map((id) => ({ id, label: openCodeVariantLabel(id) })),
   ];
 }
 
@@ -97,6 +120,93 @@ export function parseOpenCodeModels(stdout: string): RuntimeModelOption[] | null
   return models.length > 1 ? models : null;
 }
 
+function apiModelId(entry: Record<string, unknown>): string | null {
+  const providerId =
+    typeof entry['providerID'] === 'string' ? entry['providerID'].trim() : '';
+  const rawId =
+    typeof entry['id'] === 'string'
+      ? entry['id'].trim()
+      : typeof entry['modelID'] === 'string'
+        ? entry['modelID'].trim()
+        : '';
+  if (!providerId || !rawId) return null;
+  const id = rawId.includes('/') ? rawId : `${providerId}/${rawId}`;
+  return OPENCODE_MODEL_ID.test(id) ? id : null;
+}
+
+function apiVariantIds(entry: Record<string, unknown>): string[] {
+  const variants = entry['variants'];
+  if (!Array.isArray(variants)) return [];
+  const ids = new Set<string>();
+  for (const variant of variants) {
+    const id =
+      typeof variant === 'string'
+        ? variant
+        : variant && typeof variant === 'object' && !Array.isArray(variant)
+          ? (variant as Record<string, unknown>)['id']
+          : null;
+    if (
+      typeof id === 'string'
+      && id !== 'default'
+      && OPENCODE_VARIANT_ID.test(id)
+    ) {
+      ids.add(id);
+    }
+  }
+  return [...ids];
+}
+
+/**
+ * Parse `opencode api model.list`.
+ *
+ * OpenCode v2 removed the variant metadata that `opencode models --verbose`
+ * carried on v1, but its local server API still publishes every model's exact
+ * `variants[]`. The response is either the operation envelope `{ data: [...] }`
+ * or a bare array. Variant ids are the values the CLI accepts after `#` in
+ * `-m provider/model#variant`.
+ *
+ * Returned models are sorted by id so the picker stays deterministic across
+ * detection runs; the synthetic CLI-default option stays first.
+ */
+export function parseOpenCodeModelList(stdout: string): RuntimeModelOption[] | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(String(stdout || '').trim());
+  } catch {
+    return null;
+  }
+  const rawList = Array.isArray(parsed)
+    ? parsed
+    : parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)['data']
+      : null;
+  if (!Array.isArray(rawList)) return null;
+
+  const models: RuntimeModelOption[] = [DEFAULT_MODEL_OPTION];
+  const seen = new Set<string>(['default']);
+  for (const raw of rawList) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
+    const entry = raw as Record<string, unknown>;
+    if (entry['enabled'] === false) continue;
+    const id = apiModelId(entry);
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    const variantIds = apiVariantIds(entry);
+    models.push({
+      id,
+      label: id,
+      ...(variantIds.length > 0
+        ? { reasoningOptions: reasoningOptions(variantIds) }
+        : {}),
+    });
+  }
+  if (models.length <= 1) return null;
+  return [
+    models[0]!,
+    ...models.slice(1).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
+  ];
+}
+
 function supportsOpenCodeVariant(
   modelId: string | null | undefined,
   variant: string | null | undefined,
@@ -113,24 +223,51 @@ export const opencodeAgentDef = {
     fallbackBins: ['opencode'],
     versionArgs: ['--version'],
     ...OPENCODE_PERMISSION_CAPABILITY,
-    // `opencode models` prints `provider/model` per line. Real-world
-    // `opencode models` calls can take >8s (network round-trip to the
-    // provider registry), so the previous 8s budget timed out and fell back
-    // to the hardcoded `fallbackModels`, hiding the user's actual catalog.
-    // 15s matches the listModels budget the rest of the agent defs use
-    // (devin, hermes, kiro, kilo, kimi, trae-cli, vibe, reasonix).
-    listModels: {
-      args: ['models', '--verbose'],
-      parse: parseOpenCodeModels,
-      timeoutMs: 15_000,
+    // Model discovery is a two-generation read:
+    //
+    //   v2 — `opencode api model.list` is the only surface that still exposes
+    //        each model's `variants[]`. `models --verbose` silently ignores
+    //        `--verbose` and prints plain ids, so the old parser cannot see
+    //        variants at all.
+    //   v1 — no `api` operation; `models --verbose` carries the variant map.
+    //
+    // API first keeps v2 variant-aware; the v1 parser remains the fallback for
+    // older builds and for a v2 install whose background server is unavailable.
+    // Real-world model listings can take >8s (provider-registry round-trip), so
+    // both calls keep the 15s budget the rest of the agent defs use. A failed
+    // probe falls through to `fallbackModels`, which deliberately does not guess
+    // variants.
+    fetchModels: async (resolvedBin, env) => {
+      try {
+        const { stdout } = await execAgentFile(resolvedBin, ['api', 'model.list'], {
+          env,
+          timeout: OPENCODE_MODELS_TIMEOUT_MS,
+          maxBuffer: OPENCODE_MODELS_MAX_BUFFER,
+        });
+        const parsed = parseOpenCodeModelList(String(stdout));
+        if (parsed && parsed.length > 1) return parsed;
+      } catch {
+        // v1 builds do not ship the `api` operation; fall through.
+      }
+      try {
+        const { stdout } = await execAgentFile(resolvedBin, ['models', '--verbose'], {
+          env,
+          timeout: OPENCODE_MODELS_TIMEOUT_MS,
+          maxBuffer: OPENCODE_MODELS_MAX_BUFFER,
+        });
+        return parseOpenCodeModels(String(stdout));
+      } catch {
+        return null;
+      }
     },
     fallbackModels: OPENCODE_FALLBACK_MODELS,
-    // OpenCode 1.18.x exposes provider/model-specific variants. Detection
-    // reads the exact live variant keys from `models --verbose`. The fallback
-    // keeps Sol/Terra/Luna model ids usable during a catalog outage but does
-    // not guess their variants. Unknown model/variant pairs omit `--variant`
-    // rather than inventing a provider capability or preventing the base
-    // model from running.
+    // OpenCode 1.18.x exposes provider/model-specific variants through
+    // `models --verbose`; v2 exposes them through `api model.list` and folds a
+    // selected variant into the model id (`provider/model#variant`) because the
+    // separate `--variant` flag is gone. The fallback keeps Sol/Terra/Luna model
+    // ids usable during a catalog outage but does not guess their variants.
+    // Unknown model/variant pairs omit the variant rather than inventing a
+    // provider capability or preventing the base model from running.
     //
     // Prompt delivered via stdin (`opencode run` with no message argv) to
     // avoid Windows `spawn ENAMETOOLONG` while preserving OpenCode's
@@ -160,8 +297,8 @@ export const opencodeAgentDef = {
       }
       // v2 folds the variant into the model id (`provider/model#variant`)
       // and has no `--variant` flag; v1 selects it with the separate flag,
-      // gated on live `models --verbose` metadata (v2 ships neither the
-      // flag nor the metadata).
+      // gated on the live model catalog (`models --verbose` on v1,
+      // `api model.list` on v2).
       const isV2 = isOpenCodeV2('opencode');
       if (options.model && options.model !== 'default') {
         const model =

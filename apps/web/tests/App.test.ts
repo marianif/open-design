@@ -263,6 +263,19 @@ describe('mergeAgentModelChoice', () => {
     });
     expect(Object.prototype.hasOwnProperty.call(merged, 'serviceTier')).toBe(false);
   });
+
+  it('removes a stale model variant only when the update explicitly clears it', () => {
+    const merged = mergeAgentModelChoice(
+      { model: 'opencode-go/deepseek-v4.1-flash', reasoning: 'high', serviceTier: 'priority' },
+      { reasoning: undefined },
+    );
+
+    expect(merged).toEqual({
+      model: 'opencode-go/deepseek-v4.1-flash',
+      serviceTier: 'priority',
+    });
+    expect(Object.prototype.hasOwnProperty.call(merged, 'reasoning')).toBe(false);
+  });
 });
 
 describe('persistComposioConfigChange', () => {

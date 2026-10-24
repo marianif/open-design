@@ -1,4 +1,8 @@
-import type { AgentInfo, AgentModelChoice } from '../types';
+import type {
+  AgentInfo,
+  AgentModelChoice,
+  AgentModelOption,
+} from '../types';
 
 type AgentModelSource =
   | {
@@ -46,6 +50,31 @@ export function effectiveAgentModelChoice(
   choice: AgentModelChoice | undefined,
 ): AgentModelChoice | undefined {
   return normalizeAgentModelChoice(agent, choice) ?? choice;
+}
+
+/**
+ * The variant to keep when moving to `model`.
+ *
+ * A variant is scoped to one model route, not to the agent: `low` exists on
+ * OpenCode's deepseek-v4.1-flash but not on deepseek-v4-pro. Preserve the
+ * current pick only when the destination model advertises it; otherwise return
+ * `undefined`, which means "send no explicit variant" (`default` in OpenCode's
+ * API vocabulary).
+ */
+export function nextAgentModelVariant(
+  model: AgentModelOption | null | undefined,
+  currentVariant: string | undefined,
+  agentReasoningOptions: AgentModelOption[] | undefined = undefined,
+): string | undefined {
+  const options =
+    model?.reasoningOptions && model.reasoningOptions.length > 0
+      ? model.reasoningOptions
+      : agentReasoningOptions ?? [];
+  if (options.length === 0) return undefined;
+  const kept = options.find((option) => option.id === currentVariant);
+  if (kept) return kept.id === 'default' ? undefined : kept.id;
+  const fallback = options.find((option) => option.default) ?? options[0];
+  return fallback && fallback.id !== 'default' ? fallback.id : undefined;
 }
 
 export function effectiveAgentModelId(

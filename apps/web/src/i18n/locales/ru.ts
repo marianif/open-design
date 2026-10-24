@@ -267,6 +267,7 @@ export const ru: Dict = {
   'common.all': 'Все',
   'common.none': 'Нет',
   'common.default': 'По умолчанию',
+  'common.variant': 'Вариант',
   'common.installed': 'установлено',
   'common.notInstalled': 'не установлено',
   'common.active': 'активно',

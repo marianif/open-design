@@ -267,6 +267,7 @@ export const ptBR: Dict = {
   'common.all': 'Todos',
   'common.none': 'Nenhum',
   'common.default': 'Padrão',
+  'common.variant': 'Variante',
   'common.installed': 'instalado',
   'common.notInstalled': 'não instalado',
   'common.active': 'ativo',

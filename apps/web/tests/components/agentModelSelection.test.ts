@@ -4,6 +4,7 @@ import {
   defaultAgentModelId,
   effectiveAgentModelChoice,
   effectiveAgentModelId,
+  nextAgentModelVariant,
   normalizeAgentModelChoice,
 } from '../../src/components/agentModelSelection';
 import type { AgentInfo } from '../../src/types';
@@ -184,6 +185,50 @@ describe('agent model selection', () => {
     ).toEqual({
       model: 'custom-codex-model',
       reasoning: 'high',
+    });
+  });
+
+  describe('nextAgentModelVariant', () => {
+    const flash = {
+      id: 'opencode-go/deepseek-v4.1-flash',
+      label: 'opencode-go/deepseek-v4.1-flash',
+      reasoningOptions: [
+        { id: 'default', label: 'Default' },
+        { id: 'low', label: 'Low' },
+        { id: 'high', label: 'High' },
+      ],
+    };
+    const pro = {
+      id: 'opencode-go/deepseek-v4-pro',
+      label: 'opencode-go/deepseek-v4-pro',
+      reasoningOptions: [
+        { id: 'default', label: 'Default' },
+        { id: 'high', label: 'High' },
+      ],
+    };
+    const plain = { id: 'opencode-go/plain', label: 'opencode-go/plain' };
+
+    it('keeps a variant the destination model advertises', () => {
+      expect(nextAgentModelVariant(pro, 'high')).toBe('high');
+    });
+
+    it('clears a variant the destination model does not advertise', () => {
+      expect(nextAgentModelVariant(pro, 'low')).toBeUndefined();
+      expect(nextAgentModelVariant(plain, 'high')).toBeUndefined();
+    });
+
+    it('falls back to no explicit variant when the model only has default', () => {
+      expect(nextAgentModelVariant(flash, undefined)).toBeUndefined();
+      expect(nextAgentModelVariant(flash, 'default')).toBeUndefined();
+    });
+
+    it('uses agent-level variants when the model route declares none', () => {
+      expect(
+        nextAgentModelVariant(plain, 'high', [
+          { id: 'default', label: 'Default' },
+          { id: 'high', label: 'High' },
+        ]),
+      ).toBe('high');
     });
   });
 });

@@ -267,6 +267,7 @@ export const ja: Dict = {
   'common.all': 'すべて',
   'common.none': 'なし',
   'common.default': 'デフォルト',
+  'common.variant': 'バリアント',
   'common.installed': 'インストール済み',
   'common.notInstalled': '未インストール',
   'common.active': 'アクティブ',

@@ -3081,6 +3081,22 @@
 .inline-switcher__select .model-select-searchable__value {
   justify-content: space-between;
 }
+/* Native variant <select>: the shared trigger styles strip the OS arrow, so
+   the wrapper supplies the same chevron the searchable picker renders. */
+.inline-switcher__select-wrap {
+  position: relative;
+}
+.inline-switcher__select--native {
+  display: block;
+}
+.inline-switcher__select-chevron {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  transform: translateY(-50%);
+  color: var(--text-muted);
+  pointer-events: none;
+}
 .inline-switcher__select:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;

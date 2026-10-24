@@ -4,7 +4,11 @@ import {
   AGENT_DEFS, aider, antigravity, assert, claude, codex, copilot, cursorAgent, deepseek, devin, detectAgents, grokBuild, join, kilo, kimi, kiro, mkdtempSync, opencode, pi, qoder, qwen, rmSync, spawnEnvForAgent, tmpdir, vibe, writeFileSync, chmodSync,
 } from './helpers/test-helpers.js';
 import { writeAntigravityModelSelection } from '../../src/runtimes/defs/antigravity.js';
-import { parseOpenCodeModels } from '../../src/runtimes/defs/opencode.js';
+import {
+  openCodeVariantLabel,
+  parseOpenCodeModelList,
+  parseOpenCodeModels,
+} from '../../src/runtimes/defs/opencode.js';
 import { agentCapabilities } from '../../src/runtimes/capabilities.js';
 import {
   getRememberedLiveModels,
@@ -83,7 +87,7 @@ test('opencode args pass model-supported variants without changing the default a
   const baseArgs = opencode.buildArgs(prompt, [], [], {});
   assert.equal(opencode.promptViaStdin, true);
   assert.equal(opencode.reasoningOptions, undefined);
-  assert.deepEqual(opencode.listModels?.args, ['models', '--verbose']);
+  assert.equal(typeof opencode.fetchModels, 'function');
   assert.equal(opencode.fallbackModels.find(
     (model) => model.id === 'openai/gpt-5.6-sol',
   )?.reasoningOptions, undefined);
@@ -154,8 +158,8 @@ test('opencode parses live verbose variant metadata and only forwards variants a
   ].join('\n'));
   assert.deepEqual(parsed?.find((model) => model.id === 'custom/reasoner')?.reasoningOptions, [
     { id: 'default', label: 'Default' },
-    { id: 'low', label: 'low' },
-    { id: 'ultra', label: 'ultra' },
+    { id: 'low', label: 'Low' },
+    { id: 'ultra', label: 'Ultra' },
   ]);
   assert.equal(parsed?.find((model) => model.id === 'custom/plain')?.reasoningOptions, undefined);
 
@@ -221,6 +225,130 @@ test('opencode parses live verbose variant metadata and only forwards variants a
     ]);
   } finally {
     rememberLiveModels('opencode', previous);
+  }
+});
+
+test('opencode parses v2 api model.list variants and skips disabled/invalid routes', () => {
+  const parsed = parseOpenCodeModelList(JSON.stringify({
+    location: { directory: '/tmp/project' },
+    data: [
+      {
+        providerID: 'opencode-go',
+        id: 'deepseek-v4.1-flash',
+        enabled: true,
+        variants: [{ id: 'low' }, { id: 'high' }, { id: 'max' }],
+      },
+      {
+        providerID: 'opencode-go',
+        id: 'deepseek-v4-pro',
+        enabled: true,
+        variants: [{ id: 'high' }, { id: 'max' }],
+      },
+      {
+        providerID: 'opencode-go',
+        id: 'retired-model',
+        enabled: false,
+        variants: [{ id: 'high' }],
+      },
+      { providerID: 'custom', id: 'plain', enabled: true },
+      { providerID: 'bad provider', id: 'bad', variants: [{ id: 'high' }] },
+    ],
+  }));
+
+  assert.deepEqual(parsed, [
+    { id: 'default', label: 'Default (CLI config)' },
+    { id: 'custom/plain', label: 'custom/plain' },
+    {
+      id: 'opencode-go/deepseek-v4-pro',
+      label: 'opencode-go/deepseek-v4-pro',
+      reasoningOptions: [
+        { id: 'default', label: 'Default' },
+        { id: 'high', label: 'High' },
+        { id: 'max', label: 'Max' },
+      ],
+    },
+    {
+      id: 'opencode-go/deepseek-v4.1-flash',
+      label: 'opencode-go/deepseek-v4.1-flash',
+      reasoningOptions: [
+        { id: 'default', label: 'Default' },
+        { id: 'low', label: 'Low' },
+        { id: 'high', label: 'High' },
+        { id: 'max', label: 'Max' },
+      ],
+    },
+  ]);
+  assert.equal(parseOpenCodeModelList('not json'), null);
+  assert.equal(parseOpenCodeModelList(JSON.stringify({ data: [] })), null);
+  assert.equal(openCodeVariantLabel('xhigh'), 'XHigh');
+  assert.equal(openCodeVariantLabel('extra-high'), 'Extra High');
+});
+
+test('opencode fetchModels prefers the v2 api catalog and falls back to v1 metadata', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'od-opencode-models-'));
+  try {
+    const bin = join(dir, process.platform === 'win32' ? 'opencode.cmd' : 'opencode');
+    const apiJson = JSON.stringify({
+      data: [{
+        providerID: 'opencode-go',
+        id: 'deepseek-v4.1-flash',
+        variants: [{ id: 'low' }, { id: 'high' }],
+      }],
+    });
+    if (process.platform === 'win32') {
+      writeFileSync(
+        bin,
+        `@echo off\r\nif "%~1"=="api" (\r\n  echo ${apiJson.replace(/"/g, '\\"')}\r\n  exit /b 0\r\n)\r\nif "%~1"=="models" (\r\n  echo openai/gpt-5.6-sol\r\n  echo { "variants": { "high": {} } }\r\n  exit /b 0\r\n)\r\nexit /b 1\r\n`,
+      );
+    } else {
+      writeFileSync(
+        bin,
+        `#!/bin/sh\nif [ "$1" = "api" ] && [ "$2" = "model.list" ]; then\n  printf '%s\\n' '${apiJson}'\n  exit 0\nfi\nif [ "$1" = "models" ]; then\n  printf '%s\\n' 'openai/gpt-5.6-sol'\n  printf '%s\\n' '{ "variants": { "high": {} } }'\n  exit 0\nfi\nexit 1\n`,
+      );
+      chmodSync(bin, 0o755);
+    }
+
+    assert.ok(opencode.fetchModels, 'opencode must define fetchModels');
+    const models = await opencode.fetchModels(bin, {});
+    assert.deepEqual(models, [
+      { id: 'default', label: 'Default (CLI config)' },
+      {
+        id: 'opencode-go/deepseek-v4.1-flash',
+        label: 'opencode-go/deepseek-v4.1-flash',
+        reasoningOptions: [
+          { id: 'default', label: 'Default' },
+          { id: 'low', label: 'Low' },
+          { id: 'high', label: 'High' },
+        ],
+      },
+    ]);
+
+    const fallbackBin = join(dir, process.platform === 'win32' ? 'opencode-v1.cmd' : 'opencode-v1');
+    if (process.platform === 'win32') {
+      writeFileSync(
+        fallbackBin,
+        '@echo off\r\nif "%~1"=="api" exit /b 1\r\nif "%~1"=="models" (\r\n  echo openai/gpt-5.6-sol\r\n  echo { "variants": { "high": {} } }\r\n  exit /b 0\r\n)\r\nexit /b 1\r\n',
+      );
+    } else {
+      writeFileSync(
+        fallbackBin,
+        '#!/bin/sh\nif [ "$1" = "api" ]; then\n  exit 1\nfi\nif [ "$1" = "models" ]; then\n  printf \'%s\\n\' \'openai/gpt-5.6-sol\'\n  printf \'%s\\n\' \'{ "variants": { "high": {} } }\'\n  exit 0\nfi\nexit 1\n',
+      );
+      chmodSync(fallbackBin, 0o755);
+    }
+    assert.deepEqual(await opencode.fetchModels(fallbackBin, {}), [
+      { id: 'default', label: 'Default (CLI config)' },
+      {
+        id: 'openai/gpt-5.6-sol',
+        label: 'openai/gpt-5.6-sol',
+        reasoningOptions: [
+          { id: 'default', label: 'Default' },
+          { id: 'high', label: 'High' },
+        ],
+      },
+    ]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 
