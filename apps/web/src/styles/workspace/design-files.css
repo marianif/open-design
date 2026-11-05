@@ -453,6 +453,163 @@
   color: var(--text-strong);
   background: var(--bg-fill-tertiary);
 }
+/* Project-wide page search sits between the topbar and the scroll container,
+   so the query and its count stay put while the card grid moves underneath.
+   It is a soft pill rather than a bordered field: the panel already has plenty
+   of hard edges (cards, tabs, rows) and a capsule reads as a tool, not a box. */
+.df-searchbar {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 2px 20px 12px;
+  padding: 8px 15px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--bg-fill-tertiary);
+  color: var(--text-muted);
+  transition:
+    background 160ms cubic-bezier(0.23, 1, 0.32, 1),
+    border-color 160ms cubic-bezier(0.23, 1, 0.32, 1),
+    box-shadow 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.df-searchbar:hover { background: var(--bg-fill-secondary); }
+.df-searchbar:focus-within {
+  background: var(--bg);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.df-searchbar-icon { flex: none; color: var(--text-faint); }
+.df-searchbar-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text-strong);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.4;
+  padding: 1px 0;
+}
+.df-searchbar-input::placeholder { color: var(--text-faint); }
+.df-searchbar-input::-webkit-search-cancel-button { display: none; }
+.df-searchbar-count {
+  flex: none;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--bg-fill-secondary);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.df-searchbar-clear {
+  all: unset;
+  cursor: pointer;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  color: var(--text-faint);
+}
+.df-searchbar-clear:hover {
+  color: var(--text-strong);
+  background: var(--bg-fill-tertiary);
+}
+.df-searchbar-clear:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 52%, transparent);
+  outline-offset: 1px;
+}
+/* Search results keep the normal card/masonry/row presentation; only the
+   section headers and the extra metadata are search-specific. */
+.df-search-results { display: flex; flex-direction: column; gap: 4px; }
+.df-search-section + .df-search-section { margin-top: 10px; }
+.df-search-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 0 6px;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.df-search-section-count {
+  color: var(--text-faint);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.df-search-path {
+  color: var(--text-faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.df-search-groups {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 6px;
+  vertical-align: middle;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+.df-search-group-badge {
+  display: inline-block;
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 1px 5px;
+  border-radius: var(--radius-pill, 999px);
+  background: var(--bg-fill-tertiary);
+  color: var(--text-muted);
+  font-size: 10px;
+  line-height: 1.5;
+}
+.df-card-search-meta {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  margin-top: 2px;
+  color: var(--text-faint);
+  font-size: 10.5px;
+}
+.df-search-empty {
+  flex: 0 0 auto;
+  min-height: 180px;
+  padding: 32px 24px;
+  background: transparent;
+}
+.df-search-empty-clear {
+  all: unset;
+  cursor: pointer;
+  margin-top: 10px;
+  padding: 6px 12px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font-size: 12px;
+}
+.df-search-empty-clear:hover {
+  background: var(--bg-subtle);
+  border-color: var(--border);
+}
+.df-search-limit {
+  padding: 12px 0 4px;
+  color: var(--text-faint);
+  font-size: 11px;
+  text-align: center;
+}
 .df-section { display: flex; flex-direction: column; gap: 0; }
 .df-section + .df-section { margin-top: 0; }
 .df-section-label {
