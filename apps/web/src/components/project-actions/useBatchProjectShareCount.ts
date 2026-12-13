@@ -65,10 +65,18 @@ export function useBatchProjectShareCount(
   }, [scope, context, generation]);
   const needsRead = ids.length > 0;
   const current = result?.scope === scope ? result : null;
+  // Local-only install: no workspace identity means no cloud share can exist
+  // (the daemon answers 409 for /share-state), so the batch is known to have
+  // zero active shares instead of being locked as "unknown".
+  const localOnly = !context;
   return {
-    count: current?.count ?? null,
-    pending: needsRead && !!context && !current,
-    failed: needsRead && (!context || current?.failed === true),
-    generation: current?.count !== null && current?.count !== undefined ? generation : null,
+    count: localOnly ? 0 : current?.count ?? null,
+    pending: localOnly ? false : needsRead && !current,
+    failed: localOnly ? false : needsRead && current?.failed === true,
+    generation: localOnly
+      ? generation
+      : current?.count !== null && current?.count !== undefined
+        ? generation
+        : null,
   };
 }

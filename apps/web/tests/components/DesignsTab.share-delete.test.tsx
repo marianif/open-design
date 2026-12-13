@@ -89,7 +89,7 @@ it('All Projects batch checks both selected projects and warns of the aggregate 
   expect(dialog.isConnected).toBe(false);
 });
 
-it('All Projects batch never deletes when workspace context is missing and no share count is known', () => {
+it('All Projects batch deletes locally when no workspace identity exists', async () => {
   workspaceContext = null;
   const other: Project = { ...project, id: 'project-2', name: 'Brand system' };
   render(<DesignsTab projects={[project, other]} skills={[]} designSystems={[]} onOpen={vi.fn()} onOpenLiveArtifact={vi.fn()} onDelete={remove} />);
@@ -98,10 +98,11 @@ it('All Projects batch never deletes when workspace context is missing and no sh
   fireEvent.click(screen.getByText('Brand system').closest('.design-card') as HTMLElement);
   fireEvent.click(screen.getByRole('button', { name: 'Delete selected' }));
   const dialog = screen.getByRole('alertdialog');
-  expect(within(dialog).getByRole('button', { name: 'Delete selected' })).toBeDisabled();
-  expect(within(dialog).getByRole('alert')).toBeVisible();
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Delete selected' }));
-  expect(remove).not.toHaveBeenCalled();
+  const confirm = within(dialog).getByRole('button', { name: 'Delete selected' });
+  expect(confirm).toBeEnabled();
+  expect(within(dialog).queryByRole('alert')).toBeNull();
+  fireEvent.click(confirm);
+  await waitFor(() => expect(remove).toHaveBeenCalledTimes(2));
   expect(request.mock.calls.filter(([url]) => String(url).endsWith('/share-state'))).toHaveLength(0);
 });
 it('never treats one failed project share-state read as zero links or deletes a partial batch', async () => {

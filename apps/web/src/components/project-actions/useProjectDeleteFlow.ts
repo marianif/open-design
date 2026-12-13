@@ -40,8 +40,19 @@ export function useProjectDeleteFlow(input: {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const accountGeneration = currentWorkspaceAccountGeneration();
   const { history, status } = useProjectShareHistoryState(target && workspaceContext ? target.id : undefined, workspaceContext, 'delete-confirmation');
-  const shareReadStatus = target && !workspaceContext ? 'error' : status;
-  const activeShareCount = history ? history.publications.filter(publication => publication.status === 'active').length : null;
+  // A local-only install has no workspace identity, and the daemon answers
+  // 409 workspaceIdentityRequired for /share-state. Publishing requires that
+  // identity, so a project without it cannot carry a cloud share: read as
+  // "zero active shares" instead of locking the destructive confirmation
+  // forever. The daemon still owns the final stop-before-delete and the
+  // cross-workspace ownership check.
+  const localOnly = !workspaceContext;
+  const shareReadStatus = localOnly && target ? 'ready' : status;
+  const activeShareCount = localOnly
+    ? 0
+    : history
+      ? history.publications.filter(publication => publication.status === 'active').length
+      : null;
 
   const request = useCallback((project: Project) => {
     setFailed(false);

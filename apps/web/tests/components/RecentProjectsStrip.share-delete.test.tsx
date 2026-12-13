@@ -58,7 +58,7 @@ it('Drafts batch delete warns for two active links across selected projects and 
   expect(remove).not.toHaveBeenCalled();
 });
 
-it('Drafts batch never deletes when workspace context is missing and no share count is known', () => {
+it('Drafts batch deletes locally when no workspace identity exists', async () => {
   workspaceContext = null;
   const { container } = render(<RecentProjectsStrip
     heading="Drafts" space="drafts" projects={[project('project-1', 'Landing refresh'), project('project-2', 'Brand system')]}
@@ -69,10 +69,11 @@ it('Drafts batch never deletes when workspace context is missing and no share co
   fireEvent.click(container.querySelector('.recent-projects__select-check[aria-label="Brand system"]')!);
   fireEvent.click(screen.getByRole('button', { name: 'Delete selected' }));
   const dialog = screen.getByRole('alertdialog');
-  expect(within(dialog).getByRole('button', { name: 'Delete selected' })).toBeDisabled();
-  expect(within(dialog).getByRole('alert')).toBeVisible();
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Delete selected' }));
-  expect(remove).not.toHaveBeenCalled();
+  const confirm = within(dialog).getByRole('button', { name: 'Delete selected' });
+  expect(confirm).toBeEnabled();
+  expect(within(dialog).queryByRole('alert')).toBeNull();
+  fireEvent.click(confirm);
+  await waitFor(() => expect(remove).toHaveBeenCalledTimes(2));
   expect(request.mock.calls.filter(([url]) => String(url).endsWith('/share-state'))).toHaveLength(0);
 });
 it('Drafts single-card delete keeps an exact refusal visible and retryable', async () => {

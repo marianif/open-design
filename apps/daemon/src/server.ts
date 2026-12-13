@@ -15297,9 +15297,18 @@ export async function startServer({
           : {}),
       }, agentLaunch);
       // OpenCode v2 resolves its workspace from `PWD` before the spawn cwd
-      // (Node's spawn({ cwd }) never updates it), so pin the resolved
-      // project directory for v2 runs; v1 keeps its `--dir` flag untouched.
-      pinOpenCodeWorkspaceEnv(env, effectiveCwd, def.id);
+      // (Node's spawn({ cwd }) never updates it), so pin the resolved project
+      // directory; v1 ignores PWD and keeps its `--dir` flag. Inlined on
+      // purpose: the esbuild chunk graph dropped this symbol's cross-chunk
+      // import and every run died at spawn with
+      // "pinOpenCodeWorkspaceEnv is not defined".
+      if (
+        (def.id === 'opencode' || def.id === 'byok-opencode') &&
+        typeof effectiveCwd === 'string' &&
+        effectiveCwd.length > 0
+      ) {
+        env.PWD = path.resolve(effectiveCwd);
+      }
       // Build permissions after configured env expansion and launch overrides,
       // so the granted temp root matches the environment the child receives.
       if (isOpenCodeContent || isMiMoContent) {
