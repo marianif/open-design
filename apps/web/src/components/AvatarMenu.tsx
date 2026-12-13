@@ -763,9 +763,7 @@ export function AvatarMenu({
                   currentReasoningId ? (
                     <label className="avatar-select-row">
                       <span className="avatar-select-label">
-                        {currentAgent.id === 'opencode'
-                          ? t('common.variant')
-                          : t('avatar.reasoningLabel')}
+                        {t('settings.reasoningPicker')}
                       </span>
                       <select
                         className="avatar-select"

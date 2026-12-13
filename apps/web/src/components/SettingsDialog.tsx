@@ -4248,9 +4248,7 @@ export function SettingsDialog({
         {hasReasoning ? (
           <label className="field">
             <span className="field-label">
-              {selected.id === 'opencode'
-                ? t('common.variant')
-                : t('settings.reasoningPicker')}
+              {t('settings.reasoningPicker')}
             </span>
             <div className="agent-model-select-wrap">
               <select

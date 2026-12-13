@@ -846,13 +846,13 @@ export function InlineModelSwitcher({
     }
     return (
       <div className="inline-switcher__row">
-        <span className="inline-switcher__label">{t('common.variant')}</span>
+        <span className="inline-switcher__label">{t('settings.reasoningPicker')}</span>
         <div className="inline-switcher__select-wrap">
           <select
             className="inline-switcher__select inline-switcher__select--native"
             value={currentReasoningId ?? ''}
             data-testid={testId}
-            aria-label={t('common.variant')}
+            aria-label={t('settings.reasoningPicker')}
             onChange={(event) => {
               applyAgentVariant(event.target.value);
               if (closeOnSelect) setOpen(false);

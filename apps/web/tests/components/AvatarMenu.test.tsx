@@ -367,7 +367,7 @@ describe('AvatarMenu', () => {
 
     const menu = openMenu();
     const reasoningSelect = within(menu).getByLabelText(
-      'avatar.reasoningLabel',
+      'settings.reasoningPicker',
     );
     expect(reasoningSelect).toHaveValue('high');
     expect(
