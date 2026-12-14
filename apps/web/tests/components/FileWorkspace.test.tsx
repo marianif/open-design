@@ -441,7 +441,7 @@ it('S14 HTML deletion on a local-only install deletes without asking the cloud',
   // confirmation must not wait on a read it can never get. The daemon still
   // authorizes the DELETE.
   const request = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => new Response('', { status: 200 }));
-  const confirmDelete = vi.fn(() => true);
+  const confirmDelete = vi.fn((_message?: string) => true);
   const alertFailure = vi.fn();
   const onRefreshFiles = vi.fn();
   vi.stubGlobal('fetch', request);

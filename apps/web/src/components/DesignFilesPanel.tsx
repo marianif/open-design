@@ -44,6 +44,14 @@ import {
 } from './html-thumbnail-source-cache';
 import { BuildPreviewToggle } from './design-files/BuildPreviewToggle';
 import { DesignFilesBuildingState } from './design-files/DesignFilesBuildingState';
+import { DesignFilesSearchBar } from './design-files/DesignFilesSearchBar';
+import {
+  SEARCH_RESULT_LIMIT,
+  collectGroupNamesByFile,
+  fileBasename,
+  parentDirectory,
+  searchProjectFiles,
+} from './design-files/search';
 import { selectBuildPreviewHtmlEntry } from './auto-open-file';
 import type { RunProgressStep } from '../runtime/run-progress';
 
@@ -608,6 +616,15 @@ export function DesignFilesPanel({
   const [savingGroups, setSavingGroups] = useState(false);
   const groupDraftCancelledRef = useRef(false);
 
+  // Search is deliberately ephemeral: it is not part of DesignFilesNavState,
+  // so reopening a project never lands on a stale filtered view. The input ref
+  // lets the clear button return focus without a second click.
+  const [searchQuery, setSearchQuery] = useState('');
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  useEffect(() => {
+    setSearchQuery('');
+  }, [projectId]);
+
   // Keep the parent's create-target in sync with the folder being viewed, so
   // uploads / pastes / new sketches / dropped files land in the open folder
   // rather than the project root.
@@ -680,6 +697,26 @@ export function DesignFilesPanel({
     () => buildSections(filesAtCurrentDir),
     [buildSections, filesAtCurrentDir],
   );
+
+  // --- Page search --------------------------------------------------------
+  // Search is a lens over the project's HTML pages only: folders, images,
+  // stylesheets and every other kind stay reachable through the normal tabs
+  // and are never returned by this field. Nothing is fetched and nothing is
+  // written; the daemon never learns that a query exists.
+  const pageFiles = useMemo(
+    () => files.filter((file) => fileCategory(file) === 'html'),
+    [files],
+  );
+  const searchActive = searchQuery.trim().length > 0;
+  const searchResult = useMemo(
+    () => searchProjectFiles(pageFiles, searchQuery),
+    [pageFiles, searchQuery],
+  );
+  const groupNamesByFile = useMemo(
+    () => collectGroupNamesByFile(groups ?? []),
+    [groups],
+  );
+  const showSearch = pageFiles.length > 0;
 
   // --- Virtual groups ("Collections") -------------------------------------
   // Grouping is a presentation dimension over the same file list: membership
@@ -810,7 +847,7 @@ export function DesignFilesPanel({
   // the previous behavior.
   const canLazyRenderGrids = typeof IntersectionObserver !== 'undefined';
   const [gridRenderLimit, setGridRenderLimit] = useState(GRID_RENDER_BATCH);
-  const gridScopeKey = `${currentDir}\u0000${resolvedTab ?? ''}\u0000${chipMode === 'group' ? resolvedGroupId ?? '' : ''}`;
+  const gridScopeKey = `${currentDir}\u0000${resolvedTab ?? ''}\u0000${chipMode === 'group' ? resolvedGroupId ?? '' : ''}\u0000${searchActive ? searchQuery.trim() : ''}`;
   const [gridScope, setGridScope] = useState(gridScopeKey);
   if (gridScope !== gridScopeKey) {
     // Adjust-during-render reset: navigating directories or switching tabs
@@ -936,6 +973,16 @@ export function DesignFilesPanel({
 
   function clearSelection() {
     setSelected(new Set());
+  }
+
+  // Folder navigation also ends a search: the results are project-wide, so
+  // carrying the query into the new folder would leave the panel showing a
+  // global list under a local breadcrumb. Landing on All avoids opening a
+  // group that has no members in the destination folder.
+  function goToDir(path: string) {
+    setSearchQuery('');
+    setActiveGroupId(null);
+    setCurrentDir(path);
   }
 
   // --- Group ("Collections") actions --------------------------------------
@@ -1094,6 +1141,50 @@ export function DesignFilesPanel({
     );
   }
 
+  function renderSearchResults() {
+    const hasResults = searchResult.total > 0;
+    return (
+      <div className="df-search-results" data-testid="design-files-search-results">
+        {hasResults ? (
+          <section className="df-search-section" data-testid="design-files-search-pages">
+            <div className="df-search-section-head">
+              <span>{sectionLabel('html', t)}</span>
+              <span className="df-search-section-count">{searchResult.total}</span>
+            </div>
+            <div className="df-card-grid">
+              {limitGridEntries(searchResult.files).map((file) =>
+                renderPageCard(file, 'html', true),
+              )}
+              {renderGridSentinel(searchResult.files)}
+            </div>
+          </section>
+        ) : null}
+        {!hasResults ? (
+          <div className="df-empty df-search-empty" data-testid="design-files-search-empty">
+            <span className="df-empty-title">
+              No pages match “{searchQuery.trim()}”.
+            </span>
+            <button
+              type="button"
+              className="df-search-empty-clear"
+              onClick={() => {
+                setSearchQuery('');
+                searchInputRef.current?.focus();
+              }}
+            >
+              Clear search
+            </button>
+          </div>
+        ) : null}
+        {searchResult.capped ? (
+          <div className="df-search-limit" data-testid="design-files-search-limit">
+            Showing the first {SEARCH_RESULT_LIMIT} pages. Refine your search to see the rest.
+          </div>
+        ) : null}
+      </div>
+    );
+  }
+
   function openMenuFor(name: string, el: HTMLElement) {
     const rect = el.closest('.df-row-menu')?.getBoundingClientRect();
     if (!rect) return;
@@ -1133,8 +1224,9 @@ export function DesignFilesPanel({
 
   function startRename(name: string) {
     setMenuPos(null);
-    const draft = currentDir === '' ? name : name.slice(currentDir.length + 1);
-    setRenaming({ name, draft, saving: false });
+    // Derive the editable part from the file itself, not from the folder the
+    // panel happens to be showing: results can live outside currentDir.
+    setRenaming({ name, draft: fileBasename(name), saving: false });
   }
 
   async function commitRename(name: string, draft: string) {
@@ -1143,7 +1235,8 @@ export function DesignFilesPanel({
       setRenaming(null);
       return;
     }
-    const nextName = currentDir === '' ? nextBasename : `${currentDir}/${nextBasename}`;
+    const parent = parentDirectory(name);
+    const nextName = parent ? `${parent}/${nextBasename}` : nextBasename;
     if (nextName === name) {
       setRenaming(null);
       return;
@@ -1180,6 +1273,32 @@ export function DesignFilesPanel({
     } finally {
       setDeleting(false);
     }
+  }
+
+  function renderGroupBadges(fileName: string, names: string[]) {
+    if (names.length === 0) return null;
+    const visible = names.slice(0, 2);
+    const extra = names.length - visible.length;
+    return (
+      <span
+        className="df-search-groups"
+        data-testid={`design-file-groups-${fileName}`}
+        title={names.join(', ')}
+      >
+        {visible.map((name) => (
+          <span key={name} className="df-search-group-badge">{name}</span>
+        ))}
+        {extra > 0 ? <span className="df-search-group-badge">+{extra}</span> : null}
+      </span>
+    );
+  }
+
+  function renderSearchPath(file: ProjectFile) {
+    const parent = parentDirectory(file.name);
+    if (!parent) return null;
+    return (
+      <span className="df-search-path" title={file.name}>{parent}/</span>
+    );
   }
 
   function renderFileRow(f: ProjectFile, category: FileCategory) {
@@ -1325,10 +1444,14 @@ export function DesignFilesPanel({
   // workspace tab; the name button is the inline-rename entry point for
   // editors (read-only viewers open instead), and the ⋯ menu carries
   // open / rename / copy-path / download / delete.
-  function renderPageCard(f: ProjectFile, category: FileCategory) {
+  function renderPageCard(f: ProjectFile, category: FileCategory, searchMode = false) {
     const isSelected = selected.has(f.name);
     const renameState = renaming?.name === f.name ? renaming : null;
-    const displayName = currentDir === '' ? f.name : f.name.slice(currentDir.length + 1);
+    const displayName = searchMode
+      ? fileBasename(f.name)
+      : currentDir === ''
+        ? f.name
+        : f.name.slice(currentDir.length + 1);
     const openLabel = `${t('designFiles.previewOpen')} ${f.name}`;
     return (
       <div
@@ -1422,6 +1545,12 @@ export function DesignFilesPanel({
             <span className="df-card-sub">
               {categoryLabel(category, t)} · {relativeTime(f.mtime, t)}
             </span>
+            {searchMode ? (
+              <span className="df-card-search-meta" data-testid={`design-file-search-meta-${f.name}`}>
+                {renderSearchPath(f)}
+                {renderGroupBadges(f.name, groupNamesByFile.get(f.name) ?? [])}
+              </span>
+            ) : null}
           </div>
           {viewerOnly ? (
             // Read-only viewer: the ⋯ menu is a mutation entry point, so keep
@@ -1533,13 +1662,13 @@ export function DesignFilesPanel({
     const fullPath = currentDir === '' ? dirName : `${currentDir}/${dirName}`;
     const count = descendantFileCountByDir.get(fullPath) ?? 0;
     return (
-      <div key={`dir:${fullPath}`} className="df-row df-dir-row" onClick={() => setCurrentDir(fullPath)}>
+      <div key={`dir:${fullPath}`} className="df-row df-dir-row" onClick={() => goToDir(fullPath)}>
         <span className="df-row-check" aria-hidden />
         <span className="df-row-icon" data-kind="folder" aria-hidden>
           <Icon name="folder" size={14} />
         </span>
         <div className="df-row-name-wrap">
-          <button type="button" className="df-row-name-btn" onClick={() => setCurrentDir(fullPath)}>
+          <button type="button" className="df-row-name-btn" onClick={() => goToDir(fullPath)}>
             <span className="df-row-name-wrap">
               <span className="df-row-name" title={dirName}>{dirName}</span>
               <span className="df-row-sub">{t('designFiles.folderCount', { n: count })}</span>
@@ -1727,7 +1856,7 @@ export function DesignFilesPanel({
         <button
           type="button"
           className="df-breadcrumb-btn"
-          onClick={() => setCurrentDir('')}
+          onClick={() => goToDir('')}
         >
           {rootDirName ?? t('designFiles.crumbs')}
         </button>
@@ -1744,7 +1873,7 @@ export function DesignFilesPanel({
               <button
                 type="button"
                 className="df-breadcrumb-btn"
-                onClick={() => setCurrentDir(path)}
+                onClick={() => goToDir(path)}
               >
                 {segment}
               </button>
@@ -1875,6 +2004,16 @@ export function DesignFilesPanel({
             {fileActions}
           </div>
         </div>
+        {showSearch ? (
+          <DesignFilesSearchBar
+            value={searchQuery}
+            onChange={setSearchQuery}
+            onClear={() => setSearchQuery('')}
+            inputRef={searchInputRef}
+            fileCount={searchResult.total}
+            capped={searchResult.capped}
+          />
+        ) : null}
         <div
           className="df-body"
           onDragEnter={(ev) => {
@@ -1976,7 +2115,7 @@ export function DesignFilesPanel({
               </div>
             </div>
           ) : null}
-          {buildPreviewFile && running && !buildPreviewDismissed ? (
+          {buildPreviewFile && running && !buildPreviewDismissed && !searchActive ? (
             /* The middle state: a page exists but the run is still writing it.
                Watching it take shape beats a grid of file cards whose only news
                is that a file appeared. Falls back to the grid the moment the run
@@ -2002,7 +2141,7 @@ export function DesignFilesPanel({
             </div>
             )
           ) : null}
-          {buildPreviewFile && running && !buildPreviewDismissed ? null
+          {buildPreviewFile && running && !buildPreviewDismissed && !searchActive ? null
           : files.length === 0 && liveArtifacts.length === 0 && (folders?.length ?? 0) === 0 && filesAuthoritative ? (
             downloadPending ? (
               // A shared project whose local mirror has not caught up yet
@@ -2025,6 +2164,10 @@ export function DesignFilesPanel({
             )
           ) : (
             <>
+              {searchActive ? (
+                renderSearchResults()
+              ) : (
+                <>
               {availableTabs.length > 0 || (groupsEnabled && chipMode === 'group') ? (
                 <div className="df-tabs" role="tablist" data-testid="design-files-tabs">
                   {groupsEnabled ? (
@@ -2342,6 +2485,8 @@ export function DesignFilesPanel({
                     ? renderCategorySection(category, sectionFiles, 'cat:')
                     : null,
                 )
+              )}
+                </>
               )}
             </>
           )}
