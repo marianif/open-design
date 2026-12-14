@@ -435,23 +435,53 @@ it('S14 batch deletion warns only for active links attached to selected HTML fil
   expect(request.mock.calls.filter(([url]) => String(url).endsWith('/share-state'))).toHaveLength(1);
 });
 
-it('S14 HTML deletion without workspace identity does not guess that the file has no active links', async () => {
-  const request = vi.fn(async (_url: RequestInfo | URL) => new Response('', { status: 200 }));
+it('S14 HTML deletion on a local-only install deletes without asking the cloud', async () => {
+  // No workspace identity means no cloud share can exist (the daemon answers
+  // 409 workspaceIdentityRequired for /share-state), so the destructive
+  // confirmation must not wait on a read it can never get. The daemon still
+  // authorizes the DELETE.
+  const request = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => new Response('', { status: 200 }));
   const confirmDelete = vi.fn(() => true);
   const alertFailure = vi.fn();
+  const onRefreshFiles = vi.fn();
   vi.stubGlobal('fetch', request);
   vi.stubGlobal('confirm', confirmDelete);
   vi.stubGlobal('alert', alertFailure);
   render(<FileWorkspace
     projectId="project-1" projectKind="prototype" files={[workspaceFile('index.html')]}
-    liveArtifacts={[]} onRefreshFiles={vi.fn()} isDeck={false}
+    liveArtifacts={[]} onRefreshFiles={onRefreshFiles} isDeck={false}
     tabsState={{ tabs: [], active: null }} onTabsStateChange={vi.fn()}
   />);
   fireEvent.click(screen.getByTestId('design-file-menu-index.html'));
   fireEvent.click(screen.getByTestId('design-file-delete-index.html'));
-  await waitFor(() => expect(alertFailure).toHaveBeenCalled());
-  expect(confirmDelete).not.toHaveBeenCalled();
+  await waitFor(() => expect(request.mock.calls.some(([url, init]) => String(url).includes('/raw/index.html') && (init as RequestInit | undefined)?.method === 'DELETE')).toBe(true));
+  expect(confirmDelete).toHaveBeenCalledWith(expect.stringContaining('index.html'));
+  expect(confirmDelete.mock.calls[0]?.[0]).not.toContain('shared');
+  expect(alertFailure).not.toHaveBeenCalled();
   expect(request.mock.calls.filter(([url]) => String(url).endsWith('/share-state'))).toHaveLength(0);
+  await waitFor(() => expect(onRefreshFiles).toHaveBeenCalled());
+});
+
+it('S14 batch HTML deletion on a local-only install deletes every picked file', async () => {
+  const request = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => new Response('', { status: 200 }));
+  const confirmDelete = vi.fn(() => true);
+  const alertFailure = vi.fn();
+  const onRefreshFiles = vi.fn();
+  vi.stubGlobal('fetch', request);
+  vi.stubGlobal('confirm', confirmDelete);
+  vi.stubGlobal('alert', alertFailure);
+  const { container } = render(<FileWorkspace
+    projectId="project-1" projectKind="prototype" files={[workspaceFile('index.html'), workspaceFile('other.html')]}
+    liveArtifacts={[]} onRefreshFiles={onRefreshFiles} isDeck={false}
+    tabsState={{ tabs: [], active: null }} onTabsStateChange={vi.fn()}
+  />);
+  fireEvent.click(screen.getByTestId('design-file-row-index.html').querySelector('.df-card-check')!);
+  fireEvent.click(screen.getByTestId('design-file-row-other.html').querySelector('.df-card-check')!);
+  fireEvent.click(container.querySelector('[data-testid="design-files-batch-delete"]')!);
+  await waitFor(() => expect(request.mock.calls.filter(([url, init]) => String(url).includes('/raw/') && (init as RequestInit | undefined)?.method === 'DELETE')).toHaveLength(2));
+  expect(alertFailure).not.toHaveBeenCalled();
+  expect(request.mock.calls.filter(([url]) => String(url).endsWith('/share-state'))).toHaveLength(0);
+  await waitFor(() => expect(onRefreshFiles).toHaveBeenCalled());
 });
 it('S14 unavailable share-state blocks HTML deletion rather than silently claiming no active links', async () => {
   const request = vi.fn(async (_url: RequestInfo | URL) => new Response('', { status: 503 }));

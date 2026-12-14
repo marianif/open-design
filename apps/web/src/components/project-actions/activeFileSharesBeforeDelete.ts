@@ -3,7 +3,12 @@ import { currentWorkspaceAccountGeneration, workspaceProjectHeaders } from '../.
 import { isProjectShareHistory } from '../share/useProjectShareHistory';
 
 /** Read only the exact HTML files targeted by a destructive file operation.
- * Unknown/unauthorized responses must never be presented as zero active links. */
+ * With a workspace identity, unknown/unauthorized responses must never be
+ * presented as zero active links. A local-only install has no identity and the
+ * daemon answers 409 workspaceIdentityRequired for /share-state; publishing
+ * requires that identity, so no cloud share can exist on these files. Read them
+ * as zero active shares instead of blocking the delete forever. The daemon
+ * still owns the final stop-before-delete authorization. */
 export async function activeFileSharesBeforeDelete(
   projectId: string,
   filePaths: readonly string[],
@@ -11,7 +16,7 @@ export async function activeFileSharesBeforeDelete(
 ): Promise<number | null> {
   const htmlPaths = new Set(filePaths.filter(path => /\.html?$/i.test(path)));
   if (htmlPaths.size === 0) return null;
-  if (!context) throw new Error('workspace identity unavailable for shared HTML deletion');
+  if (!context) return 0;
   const generation = currentWorkspaceAccountGeneration();
   const response = await fetch(`/api/projects/${encodeURIComponent(projectId)}/share-state`, {
     cache: 'no-store', headers: workspaceProjectHeaders(context),
